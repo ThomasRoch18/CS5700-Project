@@ -1,7 +1,7 @@
 #!/bin/bash
 
 CLIENTS=${1:-1}
-OPERATIONS=20
+OPERATIONS=${2:-20}
 TEST_FILE="testfiles/benchmark.bin"
 RUN_ID=$(date +%Y%m%d_%H%M%S)_$$
 RESULTS_DIR="experiments/results/$RUN_ID"
