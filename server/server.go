@@ -44,6 +44,7 @@ func main() {
 	}
 }
 
+// Function for handling client 47-327
 func handleClient(conn net.Conn) {
 	defer conn.Close()
 
@@ -87,7 +88,7 @@ func handleClient(conn net.Conn) {
 				fmt.Println(conn.RemoteAddr(), "authentication failed")
 			}
 
-		// Server case for FILE
+		// Server case for FILE 92-325
 		case "FILE":
 			if !authenticated {
 				fmt.Fprintln(conn, "ERROR|UNAUTHORIZED")

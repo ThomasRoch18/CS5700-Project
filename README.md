@@ -3,17 +3,28 @@
 ## Setup Instructions
 ### Install/Verify Dependencies
 - `sudo apt update`
-- `sudo apt install -y golang-go tcpdump iproute2`
 - `sudo apt install -y golang-go tcpdump iproute2 iputils-ping`
 - `go mod download`
-- `go version`
+- `go version` (Developed on Go 1.27.4)
 ### Environment
-- Project was developed on a Windows OS, testing/experiments were done on the WSL terminal, both client/server should be run in WSL terminals so that Linux commands like `sudo` can be run without errors
+- Project was developed on a Windows OS, testing/experiments were done on the WSL terminal, both client/server should be run in WSL terminals so that Linux commands like `sudo` can be run without errors, and because both are configured around the Linux loopback interface.
 - go ```1.27.4``` was used for development, testing, and experimentation
 - Uploaded files are stored in `storage/`
 - Downloaded files are stored in `downloads/`
 ### Make Directories
 - `mkdir -p testfiles captures`
+- `dd if=/dev/urandom of=testfiles/benchmark.bin bs=1M count=1`
+- Duplicate files must be deleted for successful upload
+
+### Experimental Versions/Git
+- `git clone https://github.com/ThomasRoch18/CS5700-Project`
+- `cd CS5700-Project`
+- `git fetch --tags`
+#### Tags
+- `pre-system-improvement`: Original implementation used for Experiments 1-4
+    - `git switch --detach pre-system-improvement`
+- `post-system-improvement`: Updated implementation supporting automatic reconnection and reauthentication
+    - `git switch --detach post-system-improvement`
 
 ## Server Start Instructions
 - In the root directory run:<br>
@@ -32,9 +43,9 @@
 `AUTH|user|password`
 - The following commands can be used in the client to communicate with the server:<br>
     - `FILE|LIST`
-    - `FILE|UPLOAD|...`
-    - `FILE|DOWNLOAD|...`
-    - `FILE|DELETE|...`
+    - `FILE|UPLOAD|testfiles/benchmark.bin`
+    - `FILE|DOWNLOAD|benchmark.bin`
+    - `FILE|DELETE|benchmark.bin`
     - `EXIT`
 
 ## Launching Multiple Clients Instructions
@@ -121,6 +132,9 @@
 - To reproduce Experiment 3, once setup is complete and with the server running, use the `concurrency.sh` script by running:<br>
 `bash experiments/concurrency.sh x`
 - And replace x with 1, 3, and 5 to simulate 1, 3, and 5 concurrent clients
+    - `bash experiments/concurrency.sh 1 20`
+    - `bash experiments/concurrency.sh 3 20`
+    - `bash experiments/concurrency.sh 5 20`
 - Results are printed in the terminal and also recorded in the `experiments/results` directory
 
 #### Workload Parameters
@@ -144,6 +158,7 @@
 - Before repeating the experiment, ensure that the test files
   do not already exist in the server's storage directory,
   or use unique filenames for each run.
+- This experiment must be run on the `pre-system-improvement` version
 - Step 1: Generate test files
     - ```dd if=/dev/urandom of=testfiles/failure_before.bin bs=1M count=1```
     - ```dd if=/dev/urandom of=testfiles/failure_after.bin bs=1M count=1```
@@ -195,5 +210,23 @@
   for further TCP analysis
 
 ## Network Mystery
+- Use the pre-system-improvement version.
+- Ensure no artificial network impairments are active.
+- Start the server in a Windows PowerShell terminal using go run ./server.
+- Verify the WSL networking mode using wslinfo --networking-mode.
+- From a WSL terminal, run bash experiments/concurrency.sh 1 30.
+- Observe the number of successful operations and mean response time.
+- Inspect client1.log in the corresponding experiments/results/ directory for connection errors.
+- Terminate the Windows-hosted server using Ctrl+C.
+- Start the server within WSL using go run ./server.
+- Repeat bash experiments/concurrency.sh 1 30 and compare the results.
 
 ## System Improvement
+- This must be run on the `post-system-improvement` version
+- Start both the server and the client in `WSL2` terminals
+- Authenticate the client
+- Upload a file
+- Use `Ctrl+C` on the server
+- Restart the server
+- Attempt another file upload without stopping the client
+- Observe the automatic error detection, reconnection, and reauthentication

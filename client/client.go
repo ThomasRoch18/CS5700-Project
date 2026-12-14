@@ -80,7 +80,7 @@ func main() {
 
 		parts := strings.Split(message, "|")
 
-		// Client side for UPLOAD
+		// Client side for UPLOAD 86-184
 		if len(parts) == 3 &&
 			parts[0] == "FILE" &&
 			parts[1] == "UPLOAD" {
@@ -103,7 +103,7 @@ func main() {
 			filename := filepath.Base(parts[2])
 			size := info.Size()
 
-			// Timer for Experiment 3
+			// Timer for Experiment response time
 			start := time.Now()
 
 			_, err = fmt.Fprintf(
@@ -169,7 +169,7 @@ func main() {
 				continue
 			}
 
-			// End of timer for Experiment 3
+			// End of timer for Experiment response time
 			elapsed := time.Since(start)
 
 			responseTime := float64(elapsed) / float64(time.Millisecond)
@@ -216,7 +216,7 @@ func main() {
 			authMessage = message
 		}
 
-		// Client side for DOWNLOAD
+		// Client side for DOWNLOAD 220-287
 		if responseParts[0] == "FILE_DATA" {
 			if len(responseParts) != 3 {
 				log.Println("Invalid download response")
