@@ -1,9 +1,6 @@
 # CS5700 Final Project - Simple Networked File-Storage Service
 
 ## Setup Instructions
-### Clone Repository
-- `git clone https://github.com/ThomasRoch18/CS5700-Project`
-- `cd CS5700-Project`
 ### Install/Verify Dependencies
 - `sudo apt update`
 - `sudo apt install -y golang-go tcpdump iproute2`

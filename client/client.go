@@ -14,21 +14,48 @@ import (
 )
 
 const downloadsDir = "downloads"
+const serverAddress = "127.0.0.1:5000"
+const maxReconnectAttempts = 30
+const reconnectDelay = 1 * time.Second
+const connectionTimeout = 2 * time.Second
 
 func main() {
-	conn, err := net.Dial("tcp", "127.0.0.1:5000")
+	conn, err := net.Dial("tcp", serverAddress)
 
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	defer conn.Close()
+	defer func() {
+		conn.Close()
+	}()
 
 	fmt.Println("Successfully connected to server")
 
 	inputReader := bufio.NewReader(os.Stdin)
 	serverReader := bufio.NewReader(conn)
 
+	var authMessage string
+
+	reconnect := func() bool {
+		conn.Close()
+
+		fmt.Println("Connection interrupted. Attempting recovery...")
+
+		newConn, newReader, err := reconnectToServer(authMessage)
+
+		if err != nil {
+			log.Println("Unable to recover connection:", err)
+			return false
+		}
+
+		conn = newConn
+		serverReader = newReader
+
+		fmt.Println("Connection restored. Please retry your operation.")
+
+		return true
+	}
 	for {
 		err := os.MkdirAll(downloadsDir, 0755)
 
@@ -89,7 +116,12 @@ func main() {
 			if err != nil {
 				file.Close()
 				log.Println("Failed to send upload request:", err)
-				return
+
+				if !reconnect() {
+					return
+				}
+
+				continue
 			}
 
 			response, err := serverReader.ReadString('\n')
@@ -97,7 +129,12 @@ func main() {
 			if err != nil {
 				file.Close()
 				log.Println("Failed to receive response:", err)
-				return
+
+				if !reconnect() {
+					return
+				}
+
+				continue
 			}
 
 			if strings.TrimSpace(response) != "ACK|READY" {
@@ -112,7 +149,11 @@ func main() {
 
 			if err != nil {
 				log.Println("Failed to transfer file:", err)
-				return
+				if !reconnect() {
+					return
+				}
+
+				continue
 			}
 
 			fmt.Printf("Sent %d bytes\n", bytesSent)
@@ -121,7 +162,11 @@ func main() {
 
 			if err != nil {
 				log.Println("Failed to receive upload confirmation:", err)
-				return
+				if !reconnect() {
+					return
+				}
+
+				continue
 			}
 
 			// End of timer for Experiment 3
@@ -142,19 +187,34 @@ func main() {
 
 		if err != nil {
 			log.Println("Failed to send message:", err)
-			return
+			if !reconnect() {
+				return
+			}
+
+			continue
 		}
 
 		response, err := serverReader.ReadString('\n')
 
 		if err != nil {
 			log.Println("Failed to receive response:", err)
-			return
+			if !reconnect() {
+				return
+			}
+
+			continue
 		}
 
 		responseParts := strings.Split(
 			strings.TrimSpace(response), "|",
 		)
+
+		if len(parts) == 3 &&
+			parts[0] == "AUTH" &&
+			strings.TrimSpace(response) == "ACK|AUTH" {
+
+			authMessage = message
+		}
 
 		// Client side for DOWNLOAD
 		if responseParts[0] == "FILE_DATA" {
@@ -200,10 +260,21 @@ func main() {
 
 			closeErr := file.Close()
 
-			if err != nil || closeErr != nil {
+			if err != nil {
 				os.Remove(filePath)
-				log.Println("Download failed")
-				return
+				log.Println("Download transfer failed:", err)
+
+				if !reconnect() {
+					return
+				}
+
+				continue
+			}
+
+			if closeErr != nil {
+				os.Remove(filePath)
+				log.Println("Failed to close download file:", closeErr)
+				continue
 			}
 
 			fmt.Printf(
@@ -217,6 +288,101 @@ func main() {
 
 		fmt.Println("Server response:", strings.TrimSpace(response))
 	}
+}
+
+func reconnectToServer(authMessage string) (
+	net.Conn, *bufio.Reader, error,
+) {
+	var lastErr error
+
+	for attempt := 1; attempt <= maxReconnectAttempts; attempt++ {
+		fmt.Printf(
+			"Reconnection attempt %d/%d\n",
+			attempt,
+			maxReconnectAttempts,
+		)
+
+		conn, err := net.DialTimeout(
+			"tcp",
+			serverAddress,
+			connectionTimeout,
+		)
+
+		if err == nil {
+			serverReader := bufio.NewReader(conn)
+
+			err = restoreAuthentication(
+				conn,
+				serverReader,
+				authMessage,
+			)
+
+			if err == nil {
+				fmt.Println("Successfully reconnected to server")
+
+				return conn, serverReader, nil
+			}
+
+			conn.Close()
+		}
+
+		lastErr = err
+		log.Println("Reconnection failed:", err)
+
+		if attempt < maxReconnectAttempts {
+			time.Sleep(reconnectDelay)
+		}
+	}
+
+	return nil, nil, fmt.Errorf(
+		"maximum reconnection attempts reached: %w",
+		lastErr,
+	)
+}
+
+func restoreAuthentication(
+	conn net.Conn,
+	serverReader *bufio.Reader,
+	authMessage string,
+) error {
+	if authMessage == "" {
+		return nil
+	}
+
+	err := conn.SetDeadline(
+		time.Now().Add(connectionTimeout),
+	)
+
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintln(conn, authMessage)
+
+	if err != nil {
+		return err
+	}
+
+	response, err := serverReader.ReadString('\n')
+
+	if err != nil {
+		return err
+	}
+
+	if strings.TrimSpace(response) != "ACK|AUTH" {
+		return fmt.Errorf("reauthentication failed")
+	}
+
+	// Remove deadline for normal file operations
+	err = conn.SetDeadline(time.Time{})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("Successfully reauthenticated")
+
+	return nil
 }
 
 func isFileNameValid(filename string) bool {
